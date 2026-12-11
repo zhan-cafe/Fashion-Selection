@@ -43,6 +43,11 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:
 .lb .prev{left:4px}.lb .next{right:4px}
 .lb .tog{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:0;border-radius:24px;padding:12px 26px;font:inherit;font-size:15px;background:#fff;color:var(--ink);cursor:pointer}
 .lb .tog.on{background:var(--pick);color:#fff}
+/* 已看進度（同網站首頁：卡片滑進畫面就算看過，記在這支手機，下次接著看） */
+.prog{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.prog .trk{flex:1;height:5px;border-radius:3px;background:#e4e1da;overflow:hidden}
+.prog .fil{height:100%;width:0;background:var(--pick);transition:width .3s ease-out}
+.prog button{border:0;background:none;color:var(--pick);font:inherit;font-size:12px;padding:2px 0;cursor:pointer;white-space:nowrap}
 #usage{margin:8px 12px 0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
 #usage summary{cursor:pointer;color:var(--mute);list-style:none}
 #usage summary::-webkit-details-marker{display:none}
@@ -74,6 +79,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:
   <span class="save" id="save"></span>
   <input type="search" id="q" placeholder="搜尋文字（品牌、品項…）">
   <div class="seg" id="seg"><button data-f="all" class="on">全部</button><button data-f="on">已選</button><button data-f="off">未選</button></div>
+  <div class="prog"><span id="seenLabel">已看 0 / 0</span><div class="trk"><div class="fil" id="progFill"></div></div><button id="resume" hidden>跳到上次看到</button></div>
 </header>
 <details id="usage" hidden><summary id="usum">資料庫容量：讀取中…</summary><div id="ubody"></div></details>
 <main id="grid"><div class="msg">載入中…</div></main>
@@ -136,7 +142,23 @@ async function load(d){
     (x.m.length>1?'<div class="strip">'+x.m.slice(1,7).map((u,k)=>'<img loading="lazy" data-z="'+(k+1)+'" src="'+esc(u)+'" alt="">').join('')+'</div>':'')+
     '<div class="txt">'+esc(x.t)+'</div><div class="pickbar"><button class="pk">選這款</button></div></div>').join('');
   D.forEach(x=>paint(x.i));count();apply();$('save').textContent='';$('save').className='save';window.scrollTo(0,0);
+  watchSeen();
 }
+// 已看進度：卡片有一半滑進畫面就記為看過；存在這支手機（每天分開），重新打開會接著算
+let seen=new Set(),io=null;
+const seenKey=()=>'bpick_seen_'+DAY+'_'+FP;
+function watchSeen(){
+  seen=new Set(JSON.parse(localStorage.getItem(seenKey())||'[]'));
+  if(io)io.disconnect();
+  io=new IntersectionObserver(es=>{let ch=false;es.forEach(e=>{if(e.isIntersecting){const i=+e.target.dataset.i;if(!seen.has(i)){seen.add(i);ch=true}io.unobserve(e.target)}});
+    if(ch){localStorage.setItem(seenKey(),JSON.stringify([...seen]));prog()}},{threshold:.5});
+  D.forEach(x=>{if(!seen.has(x.i))io.observe($('c'+x.i))});
+  const last=D.filter(x=>seen.has(x.i)).pop();
+  $('resume').hidden=!(last&&seen.size>4&&seen.size<D.length);
+  $('resume').onclick=()=>{const t=D.find(x=>!seen.has(x.i))||last;const c=$('c'+t.i);if(c){c.scrollIntoView({block:'center'});$('resume').hidden=true}};
+  prog();
+}
+function prog(){const n=D.filter(x=>seen.has(x.i)).length;$('seenLabel').textContent='已看 '+n+' / '+D.length;$('progFill').style.width=(D.length?Math.round(n/D.length*100):0)+'%'}
 function count(){$('cnt').textContent=picked.size}
 function paint(i){const c=$('c'+i);if(!c)return;const on=picked.has(i);c.classList.toggle('on',on);c.querySelector('.pk').textContent=on?'✓ 已選（再點取消）':'選這款'}
 let timer=null,saving=false,again=false;
