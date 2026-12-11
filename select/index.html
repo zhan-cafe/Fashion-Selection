@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>選品</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mute:#77746e;--line:#e4e1da;--pick:#1f7a4d;--pickbg:#eaf5ef;--warn:#a6461c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif}
+header{position:sticky;top:0;z-index:5;background:rgba(246,245,242,.97);border-bottom:1px solid var(--line);padding:8px 12px calc(8px);display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:calc(8px + env(safe-area-inset-top))}
+select,input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;background:#fff;color:var(--ink)}
+input[type=search]{flex:1;min-width:0}
+.count{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.count b{color:var(--pick);font-size:17px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:100%}
+.seg button{flex:1;border:0;background:#fff;padding:8px 4px;font:inherit;cursor:pointer;color:var(--mute)}
+.seg button.on{background:var(--ink);color:#fff}
+.save{font-size:12px;color:var(--mute);white-space:nowrap}
+.save.err{color:var(--warn);font-weight:600}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;padding:12px 12px 40px}
+.card{background:var(--card);border:2px solid transparent;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06);display:flex;flex-direction:column}
+.card.on{border-color:var(--pick);background:var(--pickbg)}
+.cover{position:relative;aspect-ratio:1/1;background:#eee;cursor:zoom-in}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.no,.n{position:absolute;top:6px;background:rgba(0,0,0,.6);color:#fff;border-radius:4px;padding:0 6px;font-size:12px}
+.no{left:6px}.n{right:6px}
+.chk{position:absolute;left:6px;bottom:6px;width:28px;height:28px;border-radius:50%;background:var(--pick);color:#fff;display:none;align-items:center;justify-content:center;font-size:17px;font-weight:700}
+.card.on .chk{display:flex}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:2px}
+.strip img{width:100%;aspect-ratio:1/1;object-fit:cover;cursor:zoom-in;display:block;background:#eee}
+.txt{padding:7px 9px;font-size:12.5px;color:#3a3935;white-space:pre-wrap;max-height:5.6em;overflow:hidden;cursor:pointer;word-break:break-all}
+.txt.open{max-height:none}
+.pickbar{margin-top:auto;border-top:1px solid var(--line)}
+.pickbar button{width:100%;border:0;background:transparent;padding:11px;font:inherit;font-size:15px;cursor:pointer;color:var(--ink)}
+.card.on .pickbar button{color:var(--pick);font-weight:600}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:20}
+.lb.on{display:flex}
+.lb img{max-width:100vw;max-height:84vh;object-fit:contain}
+.lb .cap{position:absolute;top:calc(10px + env(safe-area-inset-top));left:0;right:0;text-align:center;color:#ddd}
+.lb .x{position:absolute;top:calc(4px + env(safe-area-inset-top));right:8px;color:#fff;background:none;border:0;font-size:30px;padding:6px 12px;cursor:pointer}
+.lb .nav{position:absolute;top:50%;transform:translateY(-50%);font-size:44px;color:#fff;background:none;border:0;cursor:pointer;padding:20px}
+.lb .prev{left:4px}.lb .next{right:4px}
+.lb .tog{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:0;border-radius:24px;padding:12px 26px;font:inherit;font-size:15px;background:#fff;color:var(--ink);cursor:pointer}
+.lb .tog.on{background:var(--pick);color:#fff}
+.msg{padding:60px 20px;text-align:center;color:var(--mute);grid-column:1/-1}
+.toast{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:30;max-width:90vw;text-align:center}
+@media (max-width:700px){
+  main{grid-template-columns:repeat(2,1fr);gap:8px;padding:8px 8px 40px}
+  .strip{grid-template-columns:repeat(3,1fr)}
+  .strip img:nth-child(n+4){display:none}
+  .txt{font-size:12px;max-height:4.5em}
+  .lb .nav{display:none}
+}
+</style></head><body>
+<header>
+  <select id="day" aria-label="日期"></select>
+  <span class="count">已選 <b id="cnt">0</b> / <span id="tot">0</span></span>
+  <span class="save" id="save"></span>
+  <input type="search" id="q" placeholder="搜尋文字（品牌、品項…）">
+  <div class="seg" id="seg"><button data-f="all" class="on">全部</button><button data-f="on">已選</button><button data-f="off">未選</button></div>
+</header>
+<main id="grid"><div class="msg">載入中…</div></main>
+<div class="lb" id="lb"><div class="cap" id="cap"></div><button class="x" id="lbx" aria-label="關閉">×</button><button class="nav prev" id="pv">‹</button><img id="big" alt=""><button class="nav next" id="nx">›</button><button class="tog" id="lbt"></button></div>
+<div class="toast" id="toast"></div>
+<script>
+// B 家選品頁（2026-12-11）：候選與勾選都存在 Supabase 的 fs_b_pick（db/新專案_08_B家選品.sql）。
+// 網址帶 ?k=<分享金鑰>；金鑰記在這台手機，之後直接開 /select 也可以。勾選會自動存，不用按送出。
+const SB_URL="https://mhvodyzlwhnsmqmdgwgg.supabase.co";
+const SB_KEY="sb_publishable_RUZz6pkJrwiWHnmdtu6jUA_7safzg1U";
+const $=id=>document.getElementById(id);
+const qs=new URLSearchParams(location.search);
+let K=qs.get('k')||localStorage.getItem('bpick_k')||'';
+if(qs.get('k')){localStorage.setItem('bpick_k',K);history.replaceState(null,'',location.pathname+(qs.get('d')?'?d='+qs.get('d'):''))}
+async function rpc(fn,args){const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  const t=await r.text();if(!r.ok){const e=new Error(t);e.status=r.status;throw e}return t?JSON.parse(t):null}
+function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3000)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const big=u=>u.replace(/thumbnail\/!\d+x\d+r/,'thumbnail/!900x900r');
+let D=[],DAY=null,FP='',picked=new Set(),filt='all',cur=null,ci=0;
+
+async function init(){
+  if(!K){$('grid').innerHTML='<div class="msg">請用 Kevin 傳給你的選品連結開啟。</div>';return}
+  let days;
+  try{days=await rpc('b_pick_dates',{k:K})}catch(e){$('grid').innerHTML='<div class="msg">'+(/bad key/.test(e.message)?'連結無效，請跟 Kevin 要新的選品連結。':'讀取失敗，請稍後重新整理。')+'</div>';return}
+  if(!days||!days.length){$('grid').innerHTML='<div class="msg">目前還沒有選品清單。</div>';return}
+  $('day').innerHTML=days.map(x=>'<option value="'+x.d+'">'+x.d.slice(5).replace('-','/')+'（'+x.total+' 款'+(x.picked?'，已選 '+x.picked:'')+'）</option>').join('');
+  const want=qs.get('d');if(want&&days.some(x=>x.d===want))$('day').value=want;
+  $('day').onchange=()=>load($('day').value);
+  load($('day').value);
+}
+async function load(d){
+  $('grid').innerHTML='<div class="msg">載入中…</div>';
+  let r;try{r=await rpc('b_pick_get',{k:K,d})}catch(e){$('grid').innerHTML='<div class="msg">讀取失敗，請重新整理。</div>';return}
+  if(!r){$('grid').innerHTML='<div class="msg">這天沒有選品清單。</div>';return}
+  DAY=d;FP=r.fp;D=r.items;picked=new Set(r.picked||[]);$('tot').textContent=D.length;
+  $('grid').innerHTML=D.map(x=>'<div class="card" id="c'+x.i+'" data-i="'+x.i+'">'+
+    '<div class="cover" data-z="0"><img loading="lazy" src="'+esc(x.m[0]||'')+'" alt=""><span class="no">#'+x.i+'</span><span class="n">'+x.m.length+' 張</span><span class="chk">✓</span></div>'+
+    (x.m.length>1?'<div class="strip">'+x.m.slice(1,7).map((u,k)=>'<img loading="lazy" data-z="'+(k+1)+'" src="'+esc(u)+'" alt="">').join('')+'</div>':'')+
+    '<div class="txt">'+esc(x.t)+'</div><div class="pickbar"><button class="pk">選這款</button></div></div>').join('');
+  D.forEach(x=>paint(x.i));count();apply();$('save').textContent='';$('save').className='save';window.scrollTo(0,0);
+}
+function count(){$('cnt').textContent=picked.size}
+function paint(i){const c=$('c'+i);if(!c)return;const on=picked.has(i);c.classList.toggle('on',on);c.querySelector('.pk').textContent=on?'✓ 已選（再點取消）':'選這款'}
+let timer=null,saving=false,again=false;
+function tog(i){picked.has(i)?picked.delete(i):picked.add(i);paint(i);count();$('save').textContent='儲存中…';$('save').className='save';clearTimeout(timer);timer=setTimeout(save,700)}
+async function save(){
+  if(saving){again=true;return}saving=true;
+  try{await rpc('b_pick_set',{k:K,d:DAY,fp:FP,picked:[...picked].sort((a,b)=>a-b)});$('save').textContent='✓ 已自動儲存';$('save').className='save'}
+  catch(e){$('save').className='save err';
+    if(/stale/.test(e.message)){$('save').textContent='清單已更新，請重新整理';toast('Kevin 剛更新了這天的清單，請重新整理後再選')}
+    else{$('save').textContent='⚠ 沒存到，網路恢復後再點一款';toast('儲存失敗，請確認網路')}}
+  saving=false;if(again){again=false;save()}
+}
+function apply(){const q=$('q').value.trim().toLowerCase();
+  D.forEach(x=>{const on=picked.has(x.i);const ok=(!q||x.t.toLowerCase().includes(q)||String(x.i)===q)&&(filt==='all'||(filt==='on')===on);const c=$('c'+x.i);if(c)c.style.display=ok?'':'none'})}
+$('q').addEventListener('input',apply);
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;[...$('seg').children].forEach(x=>x.classList.toggle('on',x===b));apply()});
+const lb=$('lb');
+function item(){return D.find(x=>x.i===cur)}
+function show(){const x=item();$('big').src=big(x.m[ci]||'');$('cap').textContent='#'+x.i+'　'+(ci+1)+' / '+x.m.length;const on=picked.has(x.i);$('lbt').textContent=on?'✓ 已選（點一下取消）':'選這款';$('lbt').classList.toggle('on',on)}
+$('grid').addEventListener('click',e=>{const card=e.target.closest('.card');if(!card)return;const i=+card.dataset.i;
+  if(e.target.closest('.pk')){tog(i);return}
+  const z=e.target.closest('[data-z]');if(z){cur=i;ci=+z.dataset.z;lb.classList.add('on');show();return}
+  const t=e.target.closest('.txt');if(t)t.classList.toggle('open')});
+function step(n){const m=item().m.length;ci=(ci+n+m)%m;show()}
+$('pv').onclick=e=>{e.stopPropagation();step(-1)};$('nx').onclick=e=>{e.stopPropagation();step(1)};
+$('lbt').onclick=e=>{e.stopPropagation();tog(cur);show()};
+$('lbx').onclick=()=>lb.classList.remove('on');
+lb.addEventListener('click',e=>{if(e.target===lb)lb.classList.remove('on')});
+let tx=null;lb.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+lb.addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>40)step(dx<0?1:-1)});
+document.addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;if(e.key==='Escape')lb.classList.remove('on');else if(e.key==='ArrowLeft')step(-1);else if(e.key==='ArrowRight')step(1);else if(e.key===' '){e.preventDefault();tog(cur);show()}});
+init();
+</script></body></html>
