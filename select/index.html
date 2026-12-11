@@ -43,6 +43,19 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:
 .lb .prev{left:4px}.lb .next{right:4px}
 .lb .tog{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:0;border-radius:24px;padding:12px 26px;font:inherit;font-size:15px;background:#fff;color:var(--ink);cursor:pointer}
 .lb .tog.on{background:var(--pick);color:#fff}
+#usage{margin:8px 12px 0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+#usage summary{cursor:pointer;color:var(--mute);list-style:none}
+#usage summary::-webkit-details-marker{display:none}
+#usage.hot{border-color:var(--warn);background:#fbefe9}
+#usage.hot summary{color:var(--warn);font-weight:600}
+.meter{margin:8px 0 2px}
+.meter .lab{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.meter .trk{height:8px;border-radius:4px;background:#ece9e2;overflow:hidden;margin-top:3px}
+.meter .fil{height:100%;background:var(--pick);border-radius:4px}
+.meter.hot .fil{background:var(--warn)}
+.meter.hot .lab b{color:var(--warn)}
+.ufoot{margin-top:8px;color:var(--mute);font-size:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ufoot button{border:1px solid var(--ink);background:#fff;color:var(--ink);border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
 .msg{padding:60px 20px;text-align:center;color:var(--mute);grid-column:1/-1}
 .toast{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:30;max-width:90vw;text-align:center}
 @media (max-width:700px){
@@ -62,6 +75,7 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:
   <input type="search" id="q" placeholder="搜尋文字（品牌、品項…）">
   <div class="seg" id="seg"><button data-f="all" class="on">全部</button><button data-f="on">已選</button><button data-f="off">未選</button></div>
 </header>
+<details id="usage" hidden><summary id="usum">資料庫容量：讀取中…</summary><div id="ubody"></div></details>
 <main id="grid"><div class="msg">載入中…</div></main>
 <div class="lb" id="lb"><div class="cap" id="cap"></div><button class="x" id="lbx" aria-label="關閉">×</button><button class="nav prev" id="pv">‹</button><img id="big" alt=""><button class="nav next" id="nx">›</button><button class="tog" id="lbt"></button></div>
 <div class="toast" id="toast"></div>
@@ -90,6 +104,27 @@ async function init(){
   const want=qs.get('d');if(want&&days.some(x=>x.d===want))$('day').value=want;
   $('day').onchange=()=>load($('day').value);
   load($('day').value);
+  usage();
+}
+// 容量（2026-12-11 Kevin：避免 Supabase 再爆容量）：資料庫與圖片儲存對 Pro 額度，達 warn_pct（90%）就變紅並自動展開
+const gb=b=>(b/1073741824).toFixed(b<1073741824?2:1);
+async function usage(){
+  let u;try{u=await rpc('b_pick_usage',{k:K})}catch(e){return}  // SQL 還沒更新就不顯示
+  if(!u)return;
+  const rows=[['資料庫',u.db_bytes,u.db_quota],['圖片儲存',u.storage_bytes,u.storage_quota]];
+  const pct=rows.map(r=>Math.round(r[1]/r[2]*100));const hot=pct.some(p=>p>=u.warn_pct);
+  $('usage').hidden=false;$('usage').classList.toggle('hot',hot);if(hot)$('usage').open=true;
+  $('usum').textContent=(hot?'⚠ 容量快滿了：':'容量：')+rows.map((r,i)=>r[0]+' '+pct[i]+'%').join('　')+'　（點開看細節）';
+  $('ubody').innerHTML=rows.map((r,i)=>'<div class="meter'+(pct[i]>=u.warn_pct?' hot':'')+'"><div class="lab"><span>'+r[0]+'</span><span><b>'+gb(r[1])+'</b> / '+gb(r[2])+' GB（'+pct[i]+'%）</span></div><div class="trk"><div class="fil" style="width:'+Math.min(pct[i],100)+'%"></div></div></div>').join('')+
+    '<div class="ufoot"><span>選品清單 '+u.pick_days+' 天，約 '+(u.pick_bytes/1048576).toFixed(1)+' MB；超過 7 天的 '+u.pick_old_days+' 天</span>'+
+    (u.pick_old_days?'<button id="clean">清除 7 天前的選品清單</button>':'')+'</div>'+
+    (hot?'<div class="ufoot" style="color:var(--warn)">選品清單只佔一小部分；容量主要是商品照片。要清舊商品請跟 Claude 說要清到哪一天，它會先列出清單給你確認。</div>':'')+
+    '<div class="ufoot">流量（每月 250 GB）這裡查不到，要看 Supabase 後台 Usage。</div>';
+  const c=$('clean');if(c)c.onclick=async()=>{
+    if(!confirm('刪除 7 天前的 '+u.pick_old_days+' 天選品清單？\n（只刪選品頁的清單與勾選紀錄，已上架的商品與照片不受影響；刪了無法復原）'))return;
+    try{const n=await rpc('b_pick_cleanup',{k:K,keep_days:7});toast('已清除 '+n+' 天的舊選品清單');usage();
+      const days=await rpc('b_pick_dates',{k:K});const cur=$('day').value;$('day').innerHTML=days.map(x=>'<option value="'+x.d+'">'+x.d.slice(5).replace('-','/')+'（'+x.total+' 款'+(x.picked?'，已選 '+x.picked:'')+'）</option>').join('');$('day').value=cur}
+    catch(e){toast('清除失敗，請稍後再試')}};
 }
 async function load(d){
   $('grid').innerHTML='<div class="msg">載入中…</div>';
