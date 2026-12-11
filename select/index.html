@@ -46,6 +46,8 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:
 .msg{padding:60px 20px;text-align:center;color:var(--mute);grid-column:1/-1}
 .toast{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:30;max-width:90vw;text-align:center}
 @media (max-width:700px){
+  input[type=search]{flex-basis:100%}
+  #day{flex:1;min-width:0}
   main{grid-template-columns:repeat(2,1fr);gap:8px;padding:8px 8px 40px}
   .strip{grid-template-columns:repeat(3,1fr)}
   .strip img:nth-child(n+4){display:none}
